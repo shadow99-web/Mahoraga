@@ -9,11 +9,11 @@ the page, there is no server, no account and no build step.
 Open `index.html` (or the GitHub Pages URL).
 
 **How it is laid out** — the avatar sits in a circle 240 px across on a 288 px canvas and
-the decoration fills the whole canvas, the way Discord draws them, so the decoration
-rings the avatar instead of being buried under it. Everything is then clipped to the
-circle: some decorations carry a glow that reaches the square corners (crimson hood's
-lightning does), and without the clip the result looks like a square. Untick **Round the
-corners off** to see the full art.
+the decoration fills the whole canvas, the way Discord draws them (and the way the
+reference site's ffmpeg filter does it). The decoration is **not** clipped: its art is
+meant to reach past the avatar circle — shy_in_love's hearts sit in the corners, the
+crimson hood's lightning fills the square. Tick **Round the corners off** if you want a
+plain circular crop instead.
 
 1. Click the circle to upload an avatar, drop an image on it, or paste one (`Ctrl+V`).
 2. Pick a decoration from the grid — search by name, or hit **Random**.
