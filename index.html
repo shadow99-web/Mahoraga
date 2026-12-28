@@ -47,6 +47,9 @@ main{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-tem
 .btn.primary{background:linear-gradient(180deg,#9d7bff,#7c3aed);border-color:#7c3aed;color:#fff;font-weight:650}
 .btn.primary:hover{box-shadow:0 14px 30px -16px #8b5cf6}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);
+  margin:4px 0 12px;cursor:pointer;user-select:none}
+.check input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
 .field{margin:12px 0}
 .field label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:6px}
 .field output{color:var(--accent2);font-variant-numeric:tabular-nums}
@@ -115,6 +118,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
       <label>Avatar zoom <output id="azOut">1.00×</output></label>
       <input type="range" id="azoom" min="100" max="220" value="100">
     </div>
+    <label class="check"><input type="checkbox" id="round" checked> Round the corners off</label>
     <div class="controls">
       <button class="btn primary" id="download">Download PNG</button>
     </div>
@@ -157,8 +161,12 @@ const state = {
   gif: null,           // {w, h, frames: [{canvas, delay}]}, when it is animated
   zoom: 1,
   scale: 1,
+  round: true,          // clip the corners off the finished picture
   frame: 0,
 };
+
+// the avatar circle is this much of the canvas; the decoration fills the canvas
+const AVATAR_RATIO = 240 / 288;
 
 /* ── the placeholder avatar: a soft gradient with a face ── */
 function placeholder(size) {
@@ -260,11 +268,15 @@ function draw(size, k = 0) {
   c.width = c.height = size;
   const x = c.getContext('2d');
 
+  // The avatar sits in a smaller circle than the canvas and the decoration fills
+  // the canvas - 240 of 288, the way Discord lays them out. That leaves room for
+  // the decoration to ring the avatar instead of being buried under it.
+  const box = size * AVATAR_RATIO;
   x.save();
   x.beginPath();
-  x.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  x.arc(size / 2, size / 2, box / 2, 0, Math.PI * 2);
   x.clip();
-  const base = Math.max(size / s.w, size / s.h) * state.zoom;
+  const base = Math.max(box / s.w, box / s.h) * state.zoom;
   const w = s.w * base, h = s.h * base;
   x.imageSmoothingQuality = 'high';
   x.drawImage(s.img, (size - w) / 2, (size - h) / 2, w, h);
@@ -276,6 +288,17 @@ function draw(size, k = 0) {
     const off = (size - d) / 2;
     x.imageSmoothingQuality = 'high';
     x.drawImage(deco, off, off, d, d);
+  }
+
+  // Some decorations carry a glow or smoke that reaches the corners of the square
+  // (hood_crimson's lightning does). Rounding the whole picture off keeps the result
+  // a circle, the way the preview shows it.
+  if (state.round) {
+    x.globalCompositeOperation = 'destination-in';
+    x.beginPath();
+    x.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+    x.fill();
+    x.globalCompositeOperation = 'source-over';
   }
   return c;
 }
@@ -520,6 +543,11 @@ dsize.addEventListener('input', () => {
   state.scale = dsize.value / 100;
   document.getElementById('dsOut').textContent = dsize.value + '%';
   render();
+});
+document.getElementById('round').addEventListener('change', e => {
+  state.round = e.target.checked;
+  render(0);
+  if (animating()) startAnim();
 });
 azoom.addEventListener('input', () => {
   state.zoom = azoom.value / 100;
