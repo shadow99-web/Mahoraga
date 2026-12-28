@@ -35,6 +35,14 @@ Every frame is composited at 288×288, quantised and re-encoded with the origina
 Frames are decoded with proper disposal handling, so GIFs that use partial frames or
 transparency come out right instead of smearing.
 
+Two things the GIF writer has to get right, or the animation trails:
+- **a transparent index is reserved by hand** (index 0) — gifenc's quantiser is free to
+  drop the fully transparent colour, and a frame with no transparent index is written as
+  a solid rectangle;
+- **every frame is written with disposal 2** — GIF transparency means "keep what was
+  there", so without clearing, the soft edges of frame N let frame N-1 show through and
+  the motion smears into a trail of every position it passed through.
+
 621 of the 637 decorations animate (the other 16 are genuinely still).
 
 **Full quality** — when you pick an animated decoration the page fetches the original
