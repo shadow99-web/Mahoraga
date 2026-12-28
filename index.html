@@ -138,7 +138,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
   </section>
 </main>
 
-<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29d</footer>
+<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29e</footer>
 
 <script src="assets/vendor/omggif.js"></script>
 <script src="assets/vendor/gifenc.js"></script>
@@ -389,16 +389,19 @@ function tile(item, i) {
      2. the small local 12-frame GIF in assets/deco-anim, for browsers without
         ImageDecoder or when the fetch fails
    Both are only fetched when the decoration is picked. */
+// the APNG is the original art and replaces each frame cleanly; the .webp copy of
+// the same decoration blends every frame onto the last, which leaves a trail
 const UPSTREAM = 'https://raw.githubusercontent.com/willard-yuan/discord-decoration/main/public/decorations/';
+const UPSTREAM_EXT = '.png';
 const animCache = new Map();
 
 function canDecodeWebp() {
   return typeof ImageDecoder !== 'undefined'
-    && (!ImageDecoder.isTypeSupported || ImageDecoder.isTypeSupported('image/webp'));
+    && (!ImageDecoder.isTypeSupported || ImageDecoder.isTypeSupported('image/png'));
 }
 
 async function decodeWebpFrames(buffer) {
-  const decoder = new ImageDecoder({ data: buffer, type: 'image/webp' });
+  const decoder = new ImageDecoder({ data: buffer, type: 'image/png' });
   await decoder.tracks.ready;
   await decoder.completed;
   const track = decoder.tracks.selectedTrack;
@@ -423,7 +426,7 @@ async function loadDecoAnim(item) {
   const job = (async () => {
     if (canDecodeWebp()) {
       try {
-        const resp = await fetch(UPSTREAM + item.f);
+        const resp = await fetch(UPSTREAM + item.f.replace('.webp', UPSTREAM_EXT));
         if (resp.ok) {
           const full = await decodeWebpFrames(await resp.arrayBuffer());
           if (full) return full;

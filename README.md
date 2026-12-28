@@ -46,7 +46,8 @@ Two things the GIF writer has to get right, or the animation trails:
 621 of the 637 decorations animate (the other 16 are genuinely still).
 
 **Full quality** — when you pick an animated decoration the page fetches the original
-288×288, 60–131-frame animated WebP from
+288×288, 60–131-frame **APNG** (the `.png` — the `.webp` copy in that repo blends each
+frame onto the last, which leaves a trail of everything that moved) from
 [willard-yuan/discord-decoration](https://github.com/willard-yuan/discord-decoration)
 and decodes every frame with `ImageDecoder` (Chrome/Edge 94+, Firefox 133+, Safari
 27.3+). The preview plays all of them and the download keeps all of them — a 120-frame
