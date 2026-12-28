@@ -586,13 +586,20 @@ async function exportGif() {
     for (let k = 0; k < total; k++) {
       const out = draw(size, k);
       const rgba = out.getContext('2d').getImageData(0, 0, size, size).data;
-      // rgba4444 so the corners stay transparent, like they are in the PNG
-      const palette = gifenc.quantize(rgba, 255, { format: 'rgba4444' });
-      const index = gifenc.applyPalette(rgba, palette, 'rgba4444');
-      const clear = palette.findIndex(c => c[3] === 0);
+      // The quantiser is free to drop the fully transparent colour, and a GIF frame with
+      // no transparent index is written as a solid rectangle - the previous frame then
+      // shows through the soft edges and the animation smears into a trail. So index 0
+      // is reserved for "nothing here" and everything else is shifted up by one.
+      const palette = gifenc.quantize(rgba, 254, { format: 'rgb444' });
+      const index = gifenc.applyPalette(rgba, palette, 'rgb444');
+      for (let i = 0, p = 0; i < index.length; i++, p += 4) {
+        index[i] = rgba[p + 3] < 128 ? 0 : index[i] + 1;
+      }
       enc.writeFrame(index, size, size, {
-        palette, delay: frameDelay(k), first: k === 0, repeat: 0,
-        transparent: clear >= 0, transparentIndex: clear >= 0 ? clear : 0,
+        palette: [[0, 0, 0], ...palette], delay: frameDelay(k), first: k === 0, repeat: 0,
+        transparent: true, transparentIndex: 0,
+        // 2 = clear the frame back to background before the next one is drawn
+        dispose: 2,
       });
       if (total > 20 && k % 4 === 0) {
         btn.textContent = 'Rendering ' + (k + 1) + '/' + total + '…';
