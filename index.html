@@ -36,9 +36,9 @@ main{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-tem
 .stage{position:sticky;top:18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
 .preview{position:relative;width:100%;aspect-ratio:1/1;max-width:300px;margin:0 auto 6px;
   display:grid;place-items:center}
-.preview canvas{width:100%;height:100%;display:block;border-radius:50%;
+.preview canvas{width:100%;height:100%;display:block;border-radius:18px;
   box-shadow:0 0 0 1px rgba(255,255,255,.06), 0 26px 60px -30px #000}
-.preview.drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:50%}
+.preview.drag{outline:2px dashed var(--accent);outline-offset:8px;border-radius:22px}
 .hint{text-align:center;color:var(--dim);font-size:12.5px;margin:2px 0 14px}
 .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .btn{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);
@@ -118,7 +118,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
       <label>Avatar zoom <output id="azOut">1.00×</output></label>
       <input type="range" id="azoom" min="100" max="220" value="100">
     </div>
-    <label class="check"><input type="checkbox" id="round" checked> Round the corners off</label>
+    <label class="check"><input type="checkbox" id="round"> Round the corners off</label>
     <div class="controls">
       <button class="btn primary" id="download">Download PNG</button>
     </div>
@@ -161,7 +161,7 @@ const state = {
   gif: null,           // {w, h, frames: [{canvas, delay}]}, when it is animated
   zoom: 1,
   scale: 1,
-  round: true,          // clip the corners off the finished picture
+  round: false,         // optional: clip the corners off the finished picture
   frame: 0,
 };
 
@@ -290,9 +290,10 @@ function draw(size, k = 0) {
     x.drawImage(deco, off, off, d, d);
   }
 
-  // Some decorations carry a glow or smoke that reaches the corners of the square
-  // (hood_crimson's lightning does). Rounding the whole picture off keeps the result
-  // a circle, the way the preview shows it.
+  // Off by default: decorations are drawn over a 240 avatar on a 288 canvas and are
+  // meant to reach past the circle (shy_in_love's hearts sit in the corners). Clipping
+  // them makes the art look cut, so this is only a switch for anyone who wants a
+  // plain round picture.
   if (state.round) {
     x.globalCompositeOperation = 'destination-in';
     x.beginPath();
