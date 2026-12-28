@@ -28,12 +28,20 @@ Every frame is composited at 288×288, quantised and re-encoded with the origina
 Frames are decoded with proper disposal handling, so GIFs that use partial frames or
 transparency come out right instead of smearing.
 
-621 of the 637 decorations animate (the other 16 are genuinely still). The animated
-versions live in `assets/deco-anim/<name>.gif` — 128px, 12 frames, 63 colours plus a
-transparent index, **33 MB in total** — and are only fetched when you pick one, so the
-grid stays light. They were converted from the 288×288, 60–120-frame APNG/WebP set in
-[willard-yuan/discord-decoration](https://github.com/willard-yuan/discord-decoration);
-the Drive pack held only the first frame of each.
+621 of the 637 decorations animate (the other 16 are genuinely still).
+
+**Full quality** — when you pick an animated decoration the page fetches the original
+288×288, 60–131-frame animated WebP from
+[willard-yuan/discord-decoration](https://github.com/willard-yuan/discord-decoration)
+and decodes every frame with `ImageDecoder` (Chrome/Edge 94+, Firefox 133+, Safari
+27.3+). The preview plays all of them and the download keeps all of them — a 120-frame
+decoration gives a 120-frame GIF, not a 12-frame approximation.
+
+**Fallback** — browsers without `ImageDecoder`, or a failed fetch, use the small local
+copy in `assets/deco-anim/<name>.gif`: 128px, 12 frames, 63 colours plus a transparent
+index, 33 MB in total. Only fetched when picked, so the grid stays light.
+
+The Drive pack held only the first frame of each decoration.
 
 Two small MIT libraries do the GIF work, vendored in `assets/vendor/`:
 [omggif](https://github.com/deanm/omggif) (decode) and
@@ -48,7 +56,7 @@ The chosen decoration is in the URL (`#astral_aura`), so a link can point at one
 | `index.html` | The whole app — HTML, CSS and JS in one file, manifest inlined |
 | `assets/vendor/` | `omggif.js` and `gifenc.js` — GIF decode and encode, 42 KB together |
 | `assets/deco/*.webp` | 637 decorations, 288×288 WebP (~10 MB in total) |
-| `assets/deco-anim/*.gif` | the 621 animated ones, 128×128 GIF, 12 frames |
+| `assets/deco-anim/*.gif` | fallback animations: the 621 moving ones, 128×128 GIF, 12 frames |
 | `assets/deco.json` | The manifest: display name → file |
 | `build.py` | Rebuilds `index.html` from the manifest (`python3 build.py`) |
 

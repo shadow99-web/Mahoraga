@@ -357,15 +357,59 @@ function tile(item, i) {
   return b;
 }
 
-/* the animated version of a decoration, fetched the first time it is picked */
+/* ── the animated version of a decoration ──
+   Two sources, in order of quality:
+     1. the original 288px, 60-131 frame animated WebP, decoded with ImageDecoder
+        (Chrome/Edge 94+, Firefox 133+, Safari 27.3+) - this is what makes the
+        download look like the source art instead of a 12-frame thumbnail
+     2. the small local 12-frame GIF in assets/deco-anim, for browsers without
+        ImageDecoder or when the fetch fails
+   Both are only fetched when the decoration is picked. */
+const UPSTREAM = 'https://raw.githubusercontent.com/willard-yuan/discord-decoration/main/public/decorations/';
 const animCache = new Map();
+
+function canDecodeWebp() {
+  return typeof ImageDecoder !== 'undefined'
+    && (!ImageDecoder.isTypeSupported || ImageDecoder.isTypeSupported('image/webp'));
+}
+
+async function decodeWebpFrames(buffer) {
+  const decoder = new ImageDecoder({ data: buffer, type: 'image/webp' });
+  await decoder.tracks.ready;
+  await decoder.completed;
+  const track = decoder.tracks.selectedTrack;
+  const count = track && track.frameCount ? track.frameCount : 1;
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const { image } = await decoder.decode({ frameIndex: i });
+    const c = document.createElement('canvas');
+    c.width = image.displayWidth;
+    c.height = image.displayHeight;
+    c.getContext('2d').drawImage(image, 0, 0);
+    frames.push({ canvas: c, delay: Math.max(20, Math.round((image.duration || 33000) / 1000)) });
+    image.close();
+  }
+  decoder.close();
+  return frames.length > 1 ? { w: frames[0].canvas.width, h: frames[0].canvas.height, frames } : null;
+}
+
 async function loadDecoAnim(item) {
   const key = item.f;
   if (animCache.has(key)) return animCache.get(key);
-  const url = 'assets/deco-anim/' + item.f.replace('.webp', '.gif');
   const job = (async () => {
+    if (canDecodeWebp()) {
+      try {
+        const resp = await fetch(UPSTREAM + item.f);
+        if (resp.ok) {
+          const full = await decodeWebpFrames(await resp.arrayBuffer());
+          if (full) return full;
+        }
+      } catch (err) {
+        console.warn('full size decoration unavailable, using the small copy', err);
+      }
+    }
     try {
-      const resp = await fetch(url);
+      const resp = await fetch('assets/deco-anim/' + item.f.replace('.webp', '.gif'));
       if (!resp.ok) return null;
       const gif = decodeGif(await resp.arrayBuffer());
       return gif && gif.frames.length > 1 ? gif : null;
@@ -374,6 +418,8 @@ async function loadDecoAnim(item) {
     }
   })();
   animCache.set(key, job);
+  // a decoded 131-frame decoration is ~40 MB of canvas, so keep only the last two
+  if (animCache.size > 2) animCache.delete(animCache.keys().next().value);
   return job;
 }
 
@@ -500,25 +546,37 @@ function saveBlob(blob, name) {
 }
 
 /* every frame is composed, quantised and written back as a GIF */
-function exportGif() {
+async function exportGif() {
   const size = 288;
   const enc = gifenc.GIFEncoder();
   const total = frameCount();
-  for (let k = 0; k < total; k++) {
-    const out = draw(size, k);
-    const rgba = out.getContext('2d').getImageData(0, 0, size, size).data;
-    // rgba4444 so the corners stay transparent, like they are in the PNG
-    const palette = gifenc.quantize(rgba, 255, { format: 'rgba4444' });
-    const index = gifenc.applyPalette(rgba, palette, 'rgba4444');
-    const clear = palette.findIndex(c => c[3] === 0);
-    enc.writeFrame(index, size, size, {
-      palette, delay: frameDelay(k), first: k === 0, repeat: 0,
-      transparent: clear >= 0, transparentIndex: clear >= 0 ? clear : 0,
-    });
+  const btn = document.getElementById('download');
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    for (let k = 0; k < total; k++) {
+      const out = draw(size, k);
+      const rgba = out.getContext('2d').getImageData(0, 0, size, size).data;
+      // rgba4444 so the corners stay transparent, like they are in the PNG
+      const palette = gifenc.quantize(rgba, 255, { format: 'rgba4444' });
+      const index = gifenc.applyPalette(rgba, palette, 'rgba4444');
+      const clear = palette.findIndex(c => c[3] === 0);
+      enc.writeFrame(index, size, size, {
+        palette, delay: frameDelay(k), first: k === 0, repeat: 0,
+        transparent: clear >= 0, transparentIndex: clear >= 0 ? clear : 0,
+      });
+      if (total > 20 && k % 4 === 0) {
+        btn.textContent = 'Rendering ' + (k + 1) + '/' + total + '…';
+        await new Promise(r => setTimeout(r, 0));       // let the page repaint
+      }
+    }
+    enc.finish();
+    saveBlob(new Blob([enc.bytes()], { type: 'image/gif' }),
+             'avatar' + (state.deco ? '-' + state.deco.f.replace('.webp', '') : '') + '.gif');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
   }
-  enc.finish();
-  saveBlob(new Blob([enc.bytes()], { type: 'image/gif' }),
-           'avatar' + (state.deco ? '-' + state.deco.f.replace('.webp', '') : '') + '.gif');
 }
 
 document.getElementById('download').addEventListener('click', () => {
