@@ -50,6 +50,7 @@ main{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-tem
 .check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);
   margin:4px 0 12px;cursor:pointer;user-select:none}
 .check input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+.check .sub{color:var(--dim);font-size:11.5px}
 .field{margin:12px 0}
 .field label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:6px}
 .field output{color:var(--accent2);font-variant-numeric:tabular-nums}
@@ -118,6 +119,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
       <label>Avatar zoom <output id="azOut">1.00×</output></label>
       <input type="range" id="azoom" min="100" max="220" value="100">
     </div>
+    <label class="check"><input type="checkbox" id="fit" checked> Fit inside Discord's circle <span class="sub">— nothing gets cut off when you upload it</span></label>
     <label class="check"><input type="checkbox" id="round"> Round the corners off</label>
     <div class="controls">
       <button class="btn primary" id="download">Download PNG</button>
@@ -138,7 +140,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
   </section>
 </main>
 
-<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29e</footer>
+<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29f</footer>
 
 <script src="assets/vendor/omggif.js"></script>
 <script src="assets/vendor/gifenc.js"></script>
@@ -162,11 +164,13 @@ const state = {
   zoom: 1,
   scale: 1,
   round: false,         // optional: clip the corners off the finished picture
+  fit: true,            // scale the art to sit inside the circle Discord crops to
   frame: 0,
 };
 
 // the avatar circle is this much of the canvas; the decoration fills the canvas
 const AVATAR_RATIO = 240 / 288;
+const FIT = Math.SQRT1_2;          // a square that fits inside a circle: 1 / sqrt(2)
 
 /* ── the placeholder avatar: a soft gradient with a face ── */
 function placeholder(size) {
@@ -268,10 +272,16 @@ function draw(size, k = 0) {
   c.width = c.height = size;
   const x = c.getContext('2d');
 
+  // Discord crops an uploaded avatar to the circle inside the square, so anything in
+  // the corners is lost. With `fit` on, the whole composition is scaled down by 1/√2
+  // first: the decoration's square corners then sit exactly on that circle and nothing
+  // is cut. Off, the art fills the square and the corners go.
+  const inner = size * (state.fit ? FIT : 1);
+
   // The avatar sits in a smaller circle than the canvas and the decoration fills
   // the canvas - 240 of 288, the way Discord lays them out. That leaves room for
   // the decoration to ring the avatar instead of being buried under it.
-  const box = size * AVATAR_RATIO;
+  const box = inner * AVATAR_RATIO;
   x.save();
   x.beginPath();
   x.arc(size / 2, size / 2, box / 2, 0, Math.PI * 2);
@@ -284,7 +294,7 @@ function draw(size, k = 0) {
 
   const deco = decoSource(k);
   if (deco) {
-    const d = size * state.scale;
+    const d = inner * state.scale;
     const off = (size - d) / 2;
     x.imageSmoothingQuality = 'high';
     x.drawImage(deco, off, off, d, d);
@@ -309,6 +319,17 @@ function render(k = 0) {
   if (!out) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(out, 0, 0);
+  if (state.fit) {
+    // where Discord will cut the picture when it becomes a profile picture
+    ctx.save();
+    ctx.strokeStyle = 'rgba(196,181,253,.55)';
+    ctx.setLineDash([12, 14]);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2 - 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 /* how many frames the pair has, and how long frame k lasts */
@@ -547,6 +568,11 @@ dsize.addEventListener('input', () => {
   state.scale = dsize.value / 100;
   document.getElementById('dsOut').textContent = dsize.value + '%';
   render();
+});
+document.getElementById('fit').addEventListener('change', e => {
+  state.fit = e.target.checked;
+  render(0);
+  if (animating()) startAnim();
 });
 document.getElementById('round').addEventListener('change', e => {
   state.round = e.target.checked;

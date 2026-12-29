@@ -8,6 +8,13 @@ the page, there is no server, no account and no build step.
 
 Open `index.html` (or the GitHub Pages URL).
 
+**Fitting Discord's circle** — Discord crops an uploaded avatar to the circle inside the
+square, so anything in the corners is thrown away. **Fit inside Discord's circle** is on
+by default: the whole composition is scaled by 1/√2 so the decoration's square corners
+land exactly on that circle, and nothing is cut. The dashed ring in the preview is where
+Discord will crop. Untick it to fill the square instead (bigger, but the corners go).
+Measured on *Crystal Elk*: fit on → 0 pixels outside the crop circle, fit off → 3,603.
+
 **How it is laid out** — the avatar sits in a circle 240 px across on a 288 px canvas and
 the decoration fills the whole canvas, the way Discord draws them (and the way the
 reference site's ffmpeg filter does it). The decoration is **not** clipped: its art is
