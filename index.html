@@ -51,6 +51,7 @@ main{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-tem
   margin:4px 0 12px;cursor:pointer;user-select:none}
 .check input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
 .check .sub{color:var(--dim);font-size:11.5px}
+.field .sub{color:var(--dim);font-size:11.5px;margin-top:4px}
 .field{margin:12px 0}
 .field label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:6px}
 .field output{color:var(--accent2);font-variant-numeric:tabular-nums}
@@ -119,7 +120,11 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
       <label>Avatar zoom <output id="azOut">1.00×</output></label>
       <input type="range" id="azoom" min="100" max="220" value="100">
     </div>
-    <label class="check"><input type="checkbox" id="fit" checked> Fit inside Discord's circle <span class="sub">— nothing gets cut off when you upload it</span></label>
+    <div class="field">
+      <label>Fit inside Discord's circle <output id="fitOut">50%</output></label>
+      <input type="range" id="fit" min="0" max="100" value="50">
+      <div class="sub">100% keeps every pixel inside the circle · 0% fills the square and the corners go</div>
+    </div>
     <label class="check"><input type="checkbox" id="round"> Round the corners off</label>
     <div class="controls">
       <button class="btn primary" id="download">Download PNG</button>
@@ -140,7 +145,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
   </section>
 </main>
 
-<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29f</footer>
+<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29g</footer>
 
 <script src="assets/vendor/omggif.js"></script>
 <script src="assets/vendor/gifenc.js"></script>
@@ -164,13 +169,48 @@ const state = {
   zoom: 1,
   scale: 1,
   round: false,         // optional: clip the corners off the finished picture
-  fit: true,            // scale the art to sit inside the circle Discord crops to
+  fitPct: 50,           // halfway: the avatar stays big, only the tips of the art are trimmed
   frame: 0,
 };
 
 // the avatar circle is this much of the canvas; the decoration fills the canvas
 const AVATAR_RATIO = 240 / 288;
-const FIT = Math.SQRT1_2;          // a square that fits inside a circle: 1 / sqrt(2)
+// How far the decoration reaches from the centre, in 288-space. Measured once per
+// decoration and cached: the fit only has to shrink as much as this one needs.
+const reachCache = new Map();
+function decoReach(item, deco) {
+  if (item && reachCache.has(item.f)) return reachCache.get(item.f);
+  let reach = 203.6;                       // the corner of the square, if all else fails
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 288;
+    const x = c.getContext('2d');
+    const sources = [];
+    if (deco.anim && deco.anim.frames.length) {
+      const n = deco.anim.frames.length;
+      for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 8))) sources.push(deco.anim.frames[i].canvas);
+    } else if (deco.img && deco.img.complete && deco.img.naturalWidth) {
+      sources.push(deco.img);
+    }
+    let max = 0;
+    for (const src of sources) {
+      x.clearRect(0, 0, 288, 288);
+      x.drawImage(src, 0, 0, 288, 288);
+      const d = x.getImageData(0, 0, 288, 288).data;
+      for (let y = 0; y < 288; y++) {
+        for (let xx = 0; xx < 288; xx++) {
+          if (d[(y * 288 + xx) * 4 + 3] > 20) {
+            const r = Math.hypot(xx - 143.5, y - 143.5);
+            if (r > max) max = r;
+          }
+        }
+      }
+    }
+    if (max > 0) reach = max;
+  } catch (err) { /* keep the square-corner default */ }
+  if (item) reachCache.set(item.f, reach);
+  return reach;
+}
 
 /* ── the placeholder avatar: a soft gradient with a face ── */
 function placeholder(size) {
@@ -276,7 +316,9 @@ function draw(size, k = 0) {
   // the corners is lost. With `fit` on, the whole composition is scaled down by 1/√2
   // first: the decoration's square corners then sit exactly on that circle and nothing
   // is cut. Off, the art fills the square and the corners go.
-  const inner = size * (state.fit ? FIT : 1);
+  const reach = state.deco ? decoReach(state.deco, state.deco) : 0;
+  const auto = reach ? Math.min(1, (size / 2) / (reach * (size / 288) * state.scale)) : 1;
+  const inner = size * (1 - (1 - auto) * (state.fitPct / 100));
 
   // The avatar sits in a smaller circle than the canvas and the decoration fills
   // the canvas - 240 of 288, the way Discord lays them out. That leaves room for
@@ -319,7 +361,7 @@ function render(k = 0) {
   if (!out) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(out, 0, 0);
-  if (state.fit) {
+  if (state.fitPct > 0) {
     // where Discord will cut the picture when it becomes a profile picture
     ctx.save();
     ctx.strokeStyle = 'rgba(196,181,253,.55)';
@@ -569,8 +611,9 @@ dsize.addEventListener('input', () => {
   document.getElementById('dsOut').textContent = dsize.value + '%';
   render();
 });
-document.getElementById('fit').addEventListener('change', e => {
-  state.fit = e.target.checked;
+document.getElementById('fit').addEventListener('input', e => {
+  state.fitPct = Number(e.target.value);
+  document.getElementById('fitOut').textContent = e.target.value + '%';
   render(0);
   if (animating()) startAnim();
 });
