@@ -128,9 +128,10 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
     <label class="check"><input type="checkbox" id="round"> Round the corners off</label>
     <div class="controls">
       <button class="btn primary" id="download">Download PNG</button>
+      <button class="btn" id="downloadJpg">Download JPG</button>
     </div>
-    <div class="hint" id="gifnote" hidden>Animated — the download keeps every frame.</div>
-    <input type="file" id="file" accept="image/*" hidden>
+    <div class="hint" id="gifnote" hidden>Animated — the download keeps every frame, JPG saves the frame you see.</div>
+    <input type="file" id="file" accept="image/*,.gif" hidden>
   </section>
 
   <section class="picker">
@@ -145,7 +146,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 22px 50px;color:var(--dim);font-
   </section>
 </main>
 
-<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-29g</footer>
+<footer>Decorations: Discord's Nitro avatar decorations, collected by you. This page runs entirely in your browser. · build 2026-12-31a</footer>
 
 <script src="assets/vendor/omggif.js"></script>
 <script src="assets/vendor/gifenc.js"></script>
@@ -242,6 +243,8 @@ function placeholderImage() {
 function decodeGif(buffer) {
   const reader = new GifReader(new Uint8Array(buffer));
   const w = reader.width, h = reader.height;
+  const scale = Math.min(1, 512 / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
   const base = new Uint8ClampedArray(w * h * 4);
   const frames = [];
   let lastRect = null, lastDisposal = 0, saved = null;
@@ -271,15 +274,39 @@ function decodeGif(buffer) {
       base.set(tmp.subarray(start, start + len), start);
     }
 
+    // a 1000px gif would be 4 MB of pixels per frame; the avatar is drawn at 240, so
+    // anything past 512 is shrunk on the way in
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c.getContext('2d').putImageData(new ImageData(base.slice(), w, h), 0, 0);
+    c.width = cw; c.height = ch;
+    const cx = c.getContext('2d');
+    if (scale < 1) {
+      const full = document.createElement('canvas');
+      full.width = w; full.height = h;
+      full.getContext('2d').putImageData(new ImageData(base.slice(), w, h), 0, 0);
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(full, 0, 0, cw, ch);
+    } else {
+      cx.putImageData(new ImageData(base.slice(), w, h), 0, 0);
+    }
     frames.push({ canvas: c, delay: Math.max(20, (info.delay || 10) * 10) });   // omggif gives hundredths
 
     lastRect = { x: info.x, y: info.y, w: info.width, h: info.height };
     lastDisposal = info.disposal;
   }
-  return { w, h, frames };
+  return { w: cw, h: ch, frames };
+}
+
+/* a very long gif is thinned to MAX_FRAMES, keeping the delays of the frames it drops */
+function thinFrames(gif) {
+  if (!gif || gif.frames.length <= MAX_FRAMES) return gif;
+  const step = Math.ceil(gif.frames.length / MAX_FRAMES);
+  const frames = [];
+  for (let i = 0; i < gif.frames.length; i += step) {
+    let delay = 0;
+    for (let j = i; j < Math.min(i + step, gif.frames.length); j++) delay += gif.frames[j].delay;
+    frames.push({ canvas: gif.frames[i].canvas, delay });
+  }
+  return { w: gif.w, h: gif.h, frames };
 }
 
 /* ── drawing ──
@@ -357,6 +384,7 @@ function draw(size, k = 0) {
 }
 
 function render(k = 0) {
+  state.frame = k;
   const out = draw(canvas.width, k);
   if (!out) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -563,15 +591,21 @@ function filter() {
 }
 
 /* ── avatar upload ── */
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+const MAX_FRAMES = 180;          // a 400-frame gif is a few hundred MB of canvases on a phone
 async function setAvatar(file) {
-  if (!file || !file.type.startsWith('image/')) return;
+  if (!file) return;
+  // Android's picker often hands over a gif with an empty file.type, so the name counts
+  // too - checking the type alone silently dropped the upload
+  const name = file.name || '';
+  const isGif = file.type === 'image/gif' || /[.]gif$/i.test(name);
+  if (!(file.type || '').startsWith('image/') && !IMAGE_EXT.test(name)) return;
   stopAnim();
   state.gif = null;
   state.avatar = null;
-  const isGif = file.type === 'image/gif' || /[.]gif$/i.test(file.name || '');
   if (isGif && window.GifReader) {
     try {
-      const gif = decodeGif(await file.arrayBuffer());
+      const gif = thinFrames(decodeGif(await file.arrayBuffer()));
       if (gif && gif.frames.length > 1) {
         state.gif = gif;
         refreshAnim();
@@ -590,7 +624,10 @@ async function setAvatar(file) {
 }
 
 document.getElementById('upload').addEventListener('click', () => document.getElementById('file').click());
-document.getElementById('file').addEventListener('change', e => setAvatar(e.target.files[0]));
+document.getElementById('file').addEventListener('change', e => {
+  setAvatar(e.target.files[0]);
+  e.target.value = '';              // so picking the same file again still fires change
+});
 const preview = document.getElementById('preview');
 preview.addEventListener('click', () => document.getElementById('file').click());
 preview.addEventListener('dragover', e => { e.preventDefault(); preview.classList.add('drag'); });
@@ -638,6 +675,9 @@ document.getElementById('random').addEventListener('click', () => {
   t.scrollIntoView({block: 'center', behavior: 'smooth'});
   pick(DECO[i], t);
 });
+function avatarName(ext) {
+  return 'avatar' + (state.deco ? '-' + state.deco.f.replace('.webp', '') : '') + '.' + ext;
+}
 function saveBlob(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -679,8 +719,7 @@ async function exportGif() {
       }
     }
     enc.finish();
-    saveBlob(new Blob([enc.bytes()], { type: 'image/gif' }),
-             'avatar' + (state.deco ? '-' + state.deco.f.replace('.webp', '') : '') + '.gif');
+    saveBlob(new Blob([enc.bytes()], { type: 'image/gif' }), avatarName('gif'));
   } finally {
     btn.disabled = false;
     btn.textContent = label;
@@ -691,9 +730,23 @@ document.getElementById('download').addEventListener('click', () => {
   if (animating()) return exportGif();
   const out = draw(288);          // 1:1 with the decoration source
   if (!out) return;
-  out.toBlob(blob => saveBlob(blob, 'avatar' + (state.deco ? '-' + state.deco.f.replace('.webp', '') : '') + '.png'),
-             'image/png');
+  out.toBlob(blob => saveBlob(blob, avatarName('png')), 'image/png');
 });
+
+/* A JPEG cannot carry transparency, so the picture is laid on the page's own dark
+   instead of coming out black. It saves the frame the preview is showing. */
+function exportJpg() {
+  const out = draw(288, state.frame || 0);
+  if (!out) return;
+  const flat = document.createElement('canvas');
+  flat.width = flat.height = out.width;
+  const fx = flat.getContext('2d');
+  fx.fillStyle = '#14111f';
+  fx.fillRect(0, 0, flat.width, flat.height);
+  fx.drawImage(out, 0, 0);
+  flat.toBlob(blob => saveBlob(blob, avatarName('jpg')), 'image/jpeg', 0.92);
+}
+document.getElementById('downloadJpg').addEventListener('click', exportJpg);
 
 /* ── search ── */
 q.addEventListener('input', () => { searchBox.classList.toggle('has', !!q.value); filter(); });

@@ -33,7 +33,9 @@ plain circular crop instead.
 1. Click the circle to upload an avatar, drop an image on it, or paste one (`Ctrl+V`).
 2. Pick a decoration from the grid — search by name, or hit **Random**.
 3. Nudge **Decoration size** and **Avatar zoom** if the framing is not right.
-4. **Download** — PNG for a still avatar, **animated GIF** when the avatar is a GIF.
+4. **Download** — PNG for a still avatar, **animated GIF** when the avatar is a GIF, and
+   **JPG** beside it: a still JPEG of the frame the preview is showing (a JPEG has no
+   transparency, so it is laid on the page's dark `#14111f` instead of coming out black).
 
 ### Animated avatars and decorations
 
@@ -49,6 +51,12 @@ Both halves can move, and either one is enough to make the download a GIF:
 Every frame is composited at 288×288, quantised and re-encoded with the original delays.
 Frames are decoded with proper disposal handling, so GIFs that use partial frames or
 transparency come out right instead of smearing.
+
+A GIF upload is accepted by its **name as well as its type** — Android's picker hands a
+gif over with an empty `file.type`, and checking the type alone silently dropped it.
+Two caps keep a phone happy: a frame is shrunk to 512px on the way in (the avatar is
+drawn at 240, so nothing is lost), and a gif with more than 180 frames is thinned,
+folding the delays of the dropped frames into the ones kept.
 
 Two things the GIF writer has to get right, or the animation trails:
 - **a transparent index is reserved by hand** (index 0) — gifenc's quantiser is free to
